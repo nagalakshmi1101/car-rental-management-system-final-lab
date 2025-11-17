@@ -1,0 +1,327 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Car Rental Management (Single File)</title>
+  <style>
+    :root{--bg:#f4f6f9;--card:#fff;--accent:#0b76ef;--muted:#6b7280}
+    *{box-sizing:border-box;font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,'Helvetica Neue',Arial}
+    body{margin:0;background:var(--bg);color:#111}
+    .container{max-width:1100px;margin:28px auto;padding:20px}
+    header{display:flex;align-items:center;justify-content:space-between;margin-bottom:18px}
+    h1{margin:0;font-size:20px}
+    .card{background:var(--card);border-radius:12px;box-shadow:0 6px 18px rgba(16,24,40,0.06);padding:16px}
+    .grid{display:grid;gap:12px}
+    .two{grid-template-columns:1fr 420px}
+    label{display:block;font-size:13px;color:var(--muted);margin-bottom:6px}
+    input,select,button{padding:10px;border-radius:8px;border:1px solid #e6e9ef;font-size:14px}
+    button{cursor:pointer;border:none;background:var(--accent);color:#fff}
+    .muted{color:var(--muted);font-size:13px}
+    table{width:100%;border-collapse:collapse;margin-top:12px}
+    th,td{padding:8px;border-bottom:1px solid #eef2f6;text-align:left;font-size:14px}
+    th{font-weight:600;color:var(--muted);font-size:13px}
+    .actions button{margin-right:6px;background:#0b76ef;padding:6px 8px;border-radius:6px}
+    .danger{background:#ef4444}
+    .pill{display:inline-block;padding:6px 10px;border-radius:999px;background:#edf2ff;color:#0b4fe6;font-size:13px}
+    .search-row{display:flex;gap:8px;align-items:center}
+    .small{font-size:13px;padding:6px 8px}
+    .space{height:12px}
+    .footer{display:flex;justify-content:space-between;align-items:center;margin-top:12px}
+    .kbd{background:#111;color:#fff;padding:4px 8px;border-radius:6px;font-size:12px}
+    /* responsive */
+    @media (max-width:900px){.two{grid-template-columns:1fr}.container{padding:12px}}
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>Car Rental Management — Single HTML File</h1>
+      <div class="muted">Saved in browser<br><span class="kbd">localStorage</span></div>
+    </header>
+
+    <div class="grid two">
+      <!-- Left: Inventory & bookings -->
+      <div class="card" id="inventoryCard">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <div>
+            <div class="muted">Inventory</div>
+            <strong id="summaryCount">0 cars • 0 available</strong>
+          </div>
+          <div class="search-row">
+            <input id="searchInput" placeholder="Search make / model / plate" />
+            <select id="filterStatus" class="small">
+              <option value="all">All</option>
+              <option value="available">Available</option>
+              <option value="rented">Rented</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="space"></div>
+        <table aria-label="cars table">
+          <thead>
+            <tr><th>Vehicle</th><th>Rate / day</th><th>Seats</th><th>Status</th><th></th></tr>
+          </thead>
+          <tbody id="carsTable">
+            <!-- rows populated by JS -->
+          </tbody>
+        </table>
+
+        <div class="footer">
+          <div class="muted">Tip: Click <em>Book</em> to rent a car.</div>
+          <div>
+            <button id="exportBtn" class="small">Export JSON</button>
+            <button id="importBtn" class="small">Import JSON</button>
+            <input type="file" id="importFile" accept="application/json" style="display:none" />
+          </div>
+        </div>
+      </div>
+
+      <!-- Right: Forms -->
+      <div>
+        <div class="card" style="margin-bottom:12px">
+          <div class="muted">Add / Update Car</div>
+          <div style="margin-top:8px">
+            <label>Make</label>
+            <input id="make" placeholder="e.g., Toyota" />
+            <label style="margin-top:8px">Model</label>
+            <input id="model" placeholder="e.g., Innova" />
+            <label style="margin-top:8px">Plate number</label>
+            <input id="plate" placeholder="e.g., TN01AB1234" />
+            <label style="margin-top:8px">Seats</label>
+            <input id="seats" type="number" min="2" value="4" />
+            <label style="margin-top:8px">Rate per day (₹)</label>
+            <input id="rate" type="number" min="0" value="2000" />
+
+            <div style="display:flex;gap:8px;margin-top:10px">
+              <button id="addCarBtn">Add Car</button>
+              <button id="clearForm" class="small" style="background:#e6eaf6;color:#0b76ef">Clear</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="muted">Current Bookings</div>
+          <div style="margin-top:8px">
+            <table>
+              <thead><tr><th>Car</th><th>Customer</th><th>Days</th><th>Bill</th><th></th></tr></thead>
+              <tbody id="bookingsTable"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="space"></div>
+    <div class="muted">You can download this file and push to GitHub as a single HTML file. See instructions below.</div>
+  </div>
+
+  <script>
+    // Simple Car Rental Management — Single-file app
+    // Data model stored in localStorage under 'cars_rental_v1'
+
+    const storageKey = 'cars_rental_v1';
+
+    // default demo data
+    const defaultData = {
+      cars: [
+        {id: genId(), make: 'Toyota', model: 'Innova', plate: 'TN01AB1111', seats: 7, rate: 3000, status: 'available'},
+        {id: genId(), make: 'Hyundai', model: 'i20', plate: 'TN01AB2222', seats: 5, rate: 1500, status: 'available'},
+        {id: genId(), make: 'Mahindra', model: 'XUV', plate: 'TN01AB3333', seats: 7, rate: 3500, status: 'rented'},
+      ],
+      bookings: [
+        {id: genId(), carId: null, customer: '', days:0, bill:0}
+      ]
+    };
+
+    // helper to gen ids
+    function genId(){return 'id_' + Math.random().toString(36).slice(2,9)}
+
+    // load or init
+    function load(){
+      const raw = localStorage.getItem(storageKey);
+      if(!raw){
+        const data = defaultData;
+        // if default has booking with null car remove
+        data.bookings = [];
+        save(data);
+        return data;
+      }
+      try {return JSON.parse(raw);} catch(e){console.error('corrupt storage, resetting', e); localStorage.removeItem(storageKey); return load();}
+    }
+    function save(data){localStorage.setItem(storageKey, JSON.stringify(data)); render();}
+
+    let state = load();
+
+    // DOM refs
+    const carsTable = document.getElementById('carsTable');
+    const summaryCount = document.getElementById('summaryCount');
+    const addCarBtn = document.getElementById('addCarBtn');
+    const makeI = document.getElementById('make');
+    const modelI = document.getElementById('model');
+    const plateI = document.getElementById('plate');
+    const seatsI = document.getElementById('seats');
+    const rateI = document.getElementById('rate');
+    const bookingsTable = document.getElementById('bookingsTable');
+    const searchInput = document.getElementById('searchInput');
+    const filterStatus = document.getElementById('filterStatus');
+    const exportBtn = document.getElementById('exportBtn');
+    const importBtn = document.getElementById('importBtn');
+    const importFile = document.getElementById('importFile');
+
+    // render UI
+    function render(){
+      const q = (searchInput.value || '').toLowerCase();
+      const filter = filterStatus.value;
+      // cars
+      carsTable.innerHTML = '';
+      const availCount = state.cars.filter(c => c.status === 'available').length;
+      summaryCount.textContent = `${state.cars.length} cars • ${availCount} available`;
+      state.cars.forEach(car => {
+        if(q && !(car.make+ ' ' + car.model + ' ' + car.plate).toLowerCase().includes(q)) return;
+        if(filter==='available' && car.status !== 'available') return;
+        if(filter==='rented' && car.status !== 'rented') return;
+
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td><strong>${car.make} ${car.model}</strong><div class="muted">${car.plate}</div></td>
+          <td>₹ ${car.rate.toLocaleString()}</td>
+          <td>${car.seats}</td>
+          <td><span class="pill">${car.status}</span></td>
+          <td class="actions">
+            <button onclick="bookCar('${car.id}')">Book</button>
+            <button onclick="editCar('${car.id}')" class="small">Edit</button>
+            <button onclick="deleteCar('${car.id}')" class="small danger">Delete</button>
+          </td>`;
+        carsTable.appendChild(tr);
+      });
+
+      // bookings
+      bookingsTable.innerHTML = '';
+      state.bookings.forEach(b =>{
+        const car = state.cars.find(c => c.id === b.carId) || {make:'-',model:'',plate:'-'};
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td>${car.make} ${car.model}<div class="muted">${car.plate}</div></td>
+          <td>${b.customer}</td>
+          <td>${b.days}</td>
+          <td>₹ ${b.bill.toLocaleString()}</td>
+          <td>
+            <button onclick="returnCar('${b.id}')" class="small">Return</button>
+          </td>`;
+        bookingsTable.appendChild(tr);
+      });
+    }
+
+    // add car
+    addCarBtn.addEventListener('click', ()=>{
+      const make = makeI.value.trim();
+      const model = modelI.value.trim();
+      const plate = plateI.value.trim();
+      const seats = parseInt(seatsI.value) || 4;
+      const rate = parseFloat(rateI.value) || 0;
+      if(!make || !model || !plate){alert('Please fill make, model and plate');return}
+      // check duplicate plate
+      if(state.cars.some(c=>c.plate.toLowerCase()===plate.toLowerCase())){if(!confirm('Plate exists. Add duplicate?')) return}
+      const car = {id: genId(), make, model, plate, seats, rate, status: 'available'};
+      state.cars.push(car);
+      save(state);
+      clearForm();
+    });
+
+    function clearForm(){makeI.value='';modelI.value='';plateI.value='';seatsI.value=4;rateI.value=2000}
+    document.getElementById('clearForm').addEventListener('click', clearForm);
+
+    // book car (simple prompt-based flow)
+    window.bookCar = function(carId){
+      const car = state.cars.find(c=>c.id===carId);
+      if(!car) return alert('Car not found');
+      if(car.status !== 'available') return alert('Car is not available');
+      const customer = prompt('Customer name:');
+      if(!customer) return;
+      const daysStr = prompt('Number of days:','1');
+      const days = Math.max(1, parseInt(daysStr)||1);
+      const bill = days * car.rate;
+      // create booking
+      const booking = {id: genId(), carId, customer, days, bill, start: new Date().toISOString()};
+      state.bookings.push(booking);
+      // change status
+      car.status = 'rented';
+      save(state);
+      alert(`Booked ${car.make} ${car.model} for ${customer} — Total: ₹ ${bill.toLocaleString()}`);
+    }
+
+    // return car and pay
+    window.returnCar = function(bookingId){
+      const idx = state.bookings.findIndex(b=>b.id===bookingId);
+      if(idx===-1) return;
+      const b = state.bookings[idx];
+      const car = state.cars.find(c=>c.id===b.carId);
+      // optional extra days
+      const extra = prompt('Any extra days to add? (0)','0');
+      const extraDays = Math.max(0, parseInt(extra)||0);
+      const finalDays = b.days + extraDays;
+      const finalBill = finalDays * (car ? car.rate : b.bill / Math.max(1,b.days));
+      if(!confirm(`Return ${car ? car.make+' '+car.model : 'vehicle'} for customer ${b.customer}? Final bill: ₹ ${finalBill.toLocaleString()}`)) return;
+      // remove booking
+      state.bookings.splice(idx,1);
+      if(car) car.status = 'available';
+      save(state);
+      alert('Vehicle returned — booking closed.');
+    }
+
+    // edit / delete
+    window.editCar = function(carId){
+      const car = state.cars.find(c=>c.id===carId);
+      if(!car) return;
+      makeI.value = car.make; modelI.value = car.model; plateI.value = car.plate; seatsI.value = car.seats; rateI.value = car.rate;
+      // delete original and allow re-add as updated on submit
+      if(confirm('This will remove the old record. After editing press Add Car to save changes. Proceed?')){
+        state.cars = state.cars.filter(c=>c.id!==carId);
+        save(state);
+      }
+    }
+    window.deleteCar = function(carId){
+      if(!confirm('Delete this car? This also removes active bookings for it.')) return;
+      state.cars = state.cars.filter(c=>c.id!==carId);
+      state.bookings = state.bookings.filter(b=>b.carId!==carId);
+      save(state);
+    }
+
+    // import / export
+    exportBtn.addEventListener('click', ()=>{
+      const blob = new Blob([JSON.stringify(state, null, 2)], {type:'application/json'});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a'); a.href = url; a.download = 'car_rental_data.json'; a.click(); URL.revokeObjectURL(url);
+    });
+    importBtn.addEventListener('click', ()=>importFile.click());
+    importFile.addEventListener('change', async e=>{
+      const f = e.target.files[0]; if(!f) return;
+      try{
+        const txt = await f.text();
+        const parsed = JSON.parse(txt);
+        if(!parsed.cars) return alert('Invalid file');
+        state = parsed; save(state); alert('Imported successfully');
+      }catch(err){alert('Failed to import: '+err.message)}
+      importFile.value='';
+    });
+
+    // search/filter events
+    searchInput.addEventListener('input', render);
+    filterStatus.addEventListener('change', render);
+
+    // keyboard shortcuts: N to focus add form
+    document.addEventListener('keydown', e=>{
+      if(e.key==='n' || e.key==='N') { makeI.focus(); }
+      if((e.ctrlKey||e.metaKey) && e.key==='k'){ e.preventDefault(); searchInput.focus(); }
+    });
+
+    // initial render
+    render();
+
+    // expose save for console quick testing
+    window._saveState = ()=>{ save(state); console.log('saved'); }
+  </script>
+</body>
+</html>
